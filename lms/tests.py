@@ -43,7 +43,7 @@ class LMSAPITestCase(APITestCase):
         self.lesson = Lesson.objects.create(
             title="Django REST Framework",
             description="Тестовый урок",
-            video_url="https://example.com/video",
+            video_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             course=self.course,
             owner=self.user,
         )
@@ -51,7 +51,7 @@ class LMSAPITestCase(APITestCase):
         self.other_lesson = Lesson.objects.create(
             title="Чужой урок",
             description="Тестовый урок",
-            video_url="https://example.com/video",
+            video_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             course=self.other_course,
             owner=self.other,
         )
@@ -76,8 +76,8 @@ class LMSAPITestCase(APITestCase):
         response = self.client.get(self.course_url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["id"], self.course.pk)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["id"], self.course.pk)
 
     def test_course_retrieve(self):
         response = self.client.get(f"{self.course_url}{self.course.pk}/")
@@ -187,8 +187,8 @@ class LMSAPITestCase(APITestCase):
         response = self.client.get(self.lesson_url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["id"], self.lesson.pk)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["id"], self.lesson.pk)
 
     def test_lesson_retrieve(self):
         response = self.client.get(f"{self.lesson_url}{self.lesson.pk}/")
@@ -202,7 +202,7 @@ class LMSAPITestCase(APITestCase):
             {
                 "title": "Новый урок",
                 "description": "Описание урока",
-                "video_url": "https://example.com/video",
+                "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 "course": self.course.pk,
                 "owner": self.other.pk,
             },
@@ -223,7 +223,7 @@ class LMSAPITestCase(APITestCase):
             {
                 "title": "Новый урок",
                 "description": "Описание урока",
-                "video_url": "https://example.com/video",
+                "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             },
             format="json",
         )
@@ -239,7 +239,7 @@ class LMSAPITestCase(APITestCase):
             {
                 "title": "Новый урок",
                 "description": "Описание урока",
-                "video_url": "https://example.com/video",
+                "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 "course": self.other_course.pk,
             },
             format="json",
@@ -256,7 +256,7 @@ class LMSAPITestCase(APITestCase):
             {
                 "title": "Обновлённый урок",
                 "description": "Новое описание",
-                "video_url": "https://example.com/video",
+                "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 "course": self.course.pk,
             },
             format="json",
@@ -322,7 +322,7 @@ class LMSAPITestCase(APITestCase):
         response = self.client.get(self.course_url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 2)
+        self.assertEqual(len(response.data["results"]), 2)
 
     def test_moderator_course_retrieve(self):
         self.client.force_authenticate(user=self.moderator)
@@ -375,7 +375,7 @@ class LMSAPITestCase(APITestCase):
         response = self.client.get(self.lesson_url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 2)
+        self.assertEqual(len(response.data["results"]), 2)
 
     def test_moderator_lesson_retrieve(self):
         self.client.force_authenticate(user=self.moderator)
@@ -403,7 +403,7 @@ class LMSAPITestCase(APITestCase):
             {
                 "title": "Урок модератора",
                 "description": "Описание",
-                "video_url": "https://example.com/video",
+                "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 "course": self.course.pk,
             },
             format="json",
