@@ -1,3 +1,6 @@
+from decimal import Decimal
+
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from lms.models import Course, Lesson, Subscription
@@ -50,6 +53,13 @@ class LessonSerializer(serializers.ModelSerializer):
 
 
 class CourseSerializer(serializers.ModelSerializer):
+    price = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.50"),
+        required=False,
+    )
+
     lessons_count = serializers.SerializerMethodField()
     lessons = serializers.SerializerMethodField()
     is_subscribed = serializers.SerializerMethodField()
@@ -62,6 +72,7 @@ class CourseSerializer(serializers.ModelSerializer):
             "preview",
             "description",
             "owner",
+            "price",
             "lessons_count",
             "lessons",
             "is_subscribed",
@@ -94,9 +105,10 @@ class CourseSerializer(serializers.ModelSerializer):
 
         return lessons.filter(owner=request.user)
 
-    def get_lessons_count(self, obj):
+    def get_lessons_count(self, obj) -> int:
         return self.get_visible_lessons(obj).count()
 
+    @extend_schema_field(LessonSerializer(many=True))
     def get_lessons(self, obj):
         return LessonSerializer(
             self.get_visible_lessons(obj),
@@ -104,7 +116,7 @@ class CourseSerializer(serializers.ModelSerializer):
             context=self.context,
         ).data
 
-    def get_is_subscribed(self, obj):
+    def get_is_subscribed(self, obj) -> bool:
         request = self.context.get("request")
 
         if request is None or not request.user.is_authenticated:
