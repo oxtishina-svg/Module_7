@@ -81,10 +81,18 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 
 class Payment(models.Model):
+    currency = models.CharField(max_length=3, default="rub")
+    status = models.CharField(max_length=20, default="paid")
+    stripe_product_id = models.CharField(max_length=255, blank=True)
+    stripe_price_id = models.CharField(max_length=255, blank=True)
+    stripe_session_id = models.CharField(max_length=255, blank=True)
+    payment_url = models.URLField(max_length=2000, blank=True)
+
     """Модель платежа пользователя."""
 
     class PaymentMethod(models.TextChoices):
         CASH = "cash", "Наличные"
+        STRIPE = "stripe", "Stripe"
         TRANSFER = "transfer", "Перевод на счёт"
 
     user = models.ForeignKey(

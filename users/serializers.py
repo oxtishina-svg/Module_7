@@ -19,6 +19,8 @@ class PaymentSerializer(serializers.ModelSerializer):
             "lesson",
             "amount",
             "payment_method",
+            "currency",
+            "status",
         )
 
 
@@ -26,7 +28,7 @@ class PaymentDetailSerializer(PaymentSerializer):
     course = serializers.SerializerMethodField()
     lesson = serializers.SerializerMethodField()
 
-    def get_course(self, obj):
+    def get_course(self, obj) -> dict | None:
         if obj.course is None:
             return None
 
@@ -43,7 +45,7 @@ class PaymentDetailSerializer(PaymentSerializer):
             context=self.context,
         ).data
 
-    def get_lesson(self, obj):
+    def get_lesson(self, obj) -> dict | None:
         if obj.lesson is None:
             return None
 

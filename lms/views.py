@@ -1,6 +1,7 @@
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
-from rest_framework import generics, status, viewsets
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
+from rest_framework import generics, serializers, status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -157,6 +158,22 @@ class LessonDestroyAPIView(
 class SubscriptionAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        summary="Подписка или отписка от курса",
+        request=SubscriptionSerializer,
+        responses={
+            200: inline_serializer(
+                name="SubscriptionResponse",
+                fields={
+                    "message": serializers.CharField(),
+                    "is_subscribed": serializers.BooleanField(),
+                },
+            ),
+            400: OpenApiResponse(description="Некорректные данные"),
+            401: OpenApiResponse(description="Требуется авторизация"),
+            404: OpenApiResponse(description="Курс не найден"),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = SubscriptionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

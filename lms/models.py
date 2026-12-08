@@ -3,6 +3,12 @@ from django.db import models
 
 
 class Course(models.Model):
+    price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=10,
+    )
+
     title = models.CharField(
         max_length=255,
         verbose_name="Название курса",
