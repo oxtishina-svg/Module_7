@@ -8,17 +8,13 @@ from lms.views import (
     LessonListAPIView,
     LessonRetrieveAPIView,
     LessonUpdateAPIView,
+    SubscriptionAPIView,
 )
 
 app_name = "lms"
 
 router = DefaultRouter()
-
-router.register(
-    r"courses",
-    CourseViewSet,
-    basename="course",
-)
+router.register("courses", CourseViewSet, basename="course")
 
 urlpatterns = [
     path(
@@ -34,7 +30,7 @@ urlpatterns = [
     path(
         "lessons/<int:pk>/",
         LessonRetrieveAPIView.as_view(),
-        name="lesson_detail",
+        name="lesson_retrieve",
     ),
     path(
         "lessons/<int:pk>/update/",
@@ -45,6 +41,11 @@ urlpatterns = [
         "lessons/<int:pk>/delete/",
         LessonDestroyAPIView.as_view(),
         name="lesson_delete",
+    ),
+    path(
+        "subscriptions/",
+        SubscriptionAPIView.as_view(),
+        name="subscription",
     ),
 ]
 

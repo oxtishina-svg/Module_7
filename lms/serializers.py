@@ -1,10 +1,15 @@
 from rest_framework import serializers
 
-from lms.models import Course, Lesson
+from lms.models import Course, Lesson, Subscription
+from lms.validators import validate_material_links, validate_youtube_url
 from users.permissions import is_moderator
 
 
 class LessonSerializer(serializers.ModelSerializer):
+    video_url = serializers.URLField(
+        max_length=500,
+        validators=[validate_youtube_url],
+    )
 
     class Meta:
         model = Lesson
@@ -18,6 +23,14 @@ class LessonSerializer(serializers.ModelSerializer):
             "owner",
         )
         read_only_fields = ("id", "owner")
+        extra_kwargs = {
+            "title": {
+                "validators": [validate_material_links],
+            },
+            "description": {
+                "validators": [validate_material_links],
+            },
+        }
 
     def validate_course(self, course):
         request = self.context.get("request")
@@ -39,6 +52,7 @@ class LessonSerializer(serializers.ModelSerializer):
 class CourseSerializer(serializers.ModelSerializer):
     lessons_count = serializers.SerializerMethodField()
     lessons = serializers.SerializerMethodField()
+    is_subscribed = serializers.SerializerMethodField()
 
     class Meta:
         model = Course
@@ -50,13 +64,23 @@ class CourseSerializer(serializers.ModelSerializer):
             "owner",
             "lessons_count",
             "lessons",
+            "is_subscribed",
         )
         read_only_fields = (
             "id",
             "owner",
             "lessons_count",
             "lessons",
+            "is_subscribed",
         )
+        extra_kwargs = {
+            "title": {
+                "validators": [validate_material_links],
+            },
+            "description": {
+                "validators": [validate_material_links],
+            },
+        }
 
     def get_visible_lessons(self, obj):
         request = self.context.get("request")
@@ -74,10 +98,26 @@ class CourseSerializer(serializers.ModelSerializer):
         return self.get_visible_lessons(obj).count()
 
     def get_lessons(self, obj):
-        lessons = self.get_visible_lessons(obj)
-
         return LessonSerializer(
-            lessons,
+            self.get_visible_lessons(obj),
             many=True,
             context=self.context,
         ).data
+
+    def get_is_subscribed(self, obj):
+        request = self.context.get("request")
+
+        if request is None or not request.user.is_authenticated:
+            return False
+
+        return Subscription.objects.filter(
+            user=request.user,
+            course=obj,
+        ).exists()
+
+
+class SubscriptionSerializer(serializers.Serializer):
+    course_id = serializers.IntegerField(
+        min_value=1,
+        max_value=9223372036854775807,
+    )

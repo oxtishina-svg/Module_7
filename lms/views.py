@@ -1,16 +1,17 @@
 from django.db.models.deletion import ProtectedError
+from django.shortcuts import get_object_or_404
 from rest_framework import generics, status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from lms.models import Course, Lesson
-from lms.serializers import CourseSerializer, LessonSerializer
+from lms.models import Course, Lesson, Subscription
+from lms.paginators import LMSPagination
+from lms.serializers import CourseSerializer, LessonSerializer, SubscriptionSerializer
 from users.permissions import IsModerator, IsOwner, is_moderator
 
 
 class OwnerQuerySetMixin:
-    """Ограничивает выборку объектов для обычных пользователей."""
-
     def get_queryset(self):
         queryset = super().get_queryset()
         user = self.request.user
@@ -25,17 +26,13 @@ class OwnerQuerySetMixin:
 
 
 class ProtectedDeleteMixin:
-    """Обрабатывает попытку удаления оплаченного объекта."""
-
     def destroy(self, request, *args, **kwargs):
         try:
             return super().destroy(request, *args, **kwargs)
 
         except ProtectedError:
             return Response(
-                {
-                    "detail": ("Нельзя удалить объект, " "с которым связаны платежи."),
-                },
+                {"detail": ("Нельзя удалить объект, " "с которым связаны платежи.")},
                 status=status.HTTP_409_CONFLICT,
             )
 
@@ -47,6 +44,7 @@ class CourseViewSet(
 ):
     queryset = Course.objects.all()
     serializer_class = CourseSerializer
+    pagination_class = LMSPagination
 
     def get_permissions(self):
         if self.action == "create":
@@ -88,7 +86,7 @@ class CourseViewSet(
                 {
                     "detail": (
                         "Нельзя удалить курс, содержащий " "уроки другого владельца."
-                    ),
+                    )
                 },
                 status=status.HTTP_409_CONFLICT,
             )
@@ -99,7 +97,6 @@ class CourseViewSet(
 class LessonCreateAPIView(generics.CreateAPIView):
     queryset = Lesson.objects.all()
     serializer_class = LessonSerializer
-
     permission_classes = [
         IsAuthenticated,
         ~IsModerator,
@@ -115,8 +112,8 @@ class LessonListAPIView(
 ):
     queryset = Lesson.objects.all()
     serializer_class = LessonSerializer
-
     permission_classes = [IsAuthenticated]
+    pagination_class = LMSPagination
 
 
 class LessonRetrieveAPIView(
@@ -125,7 +122,6 @@ class LessonRetrieveAPIView(
 ):
     queryset = Lesson.objects.all()
     serializer_class = LessonSerializer
-
     permission_classes = [
         IsAuthenticated,
         IsModerator | IsOwner,
@@ -138,7 +134,6 @@ class LessonUpdateAPIView(
 ):
     queryset = Lesson.objects.all()
     serializer_class = LessonSerializer
-
     permission_classes = [
         IsAuthenticated,
         IsModerator | IsOwner,
@@ -152,9 +147,40 @@ class LessonDestroyAPIView(
 ):
     queryset = Lesson.objects.all()
     serializer_class = LessonSerializer
-
     permission_classes = [
         IsAuthenticated,
         ~IsModerator,
         IsOwner,
     ]
+
+
+class SubscriptionAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        serializer = SubscriptionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        course = get_object_or_404(
+            Course,
+            pk=serializer.validated_data["course_id"],
+        )
+
+        subscription, created = Subscription.objects.get_or_create(
+            user=request.user,
+            course=course,
+        )
+
+        if created:
+            message = "Подписка добавлена"
+        else:
+            subscription.delete()
+            message = "Подписка удалена"
+
+        return Response(
+            {
+                "message": message,
+                "is_subscribed": created,
+            },
+            status=status.HTTP_200_OK,
+        )
