@@ -1,9 +1,8 @@
+from django.conf import settings
 from django.db import models
 
 
 class Course(models.Model):
-    """Модель учебного курса."""
-
     title = models.CharField(
         max_length=255,
         verbose_name="Название курса",
@@ -20,6 +19,15 @@ class Course(models.Model):
         verbose_name="Описание курса",
     )
 
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="owned_courses",
+        verbose_name="Владелец курса",
+    )
+
     class Meta:
         verbose_name = "Курс"
         verbose_name_plural = "Курсы"
@@ -30,8 +38,6 @@ class Course(models.Model):
 
 
 class Lesson(models.Model):
-    """Модель урока."""
-
     title = models.CharField(
         max_length=255,
         verbose_name="Название урока",
@@ -58,6 +64,15 @@ class Lesson(models.Model):
         on_delete=models.CASCADE,
         related_name="lessons",
         verbose_name="Курс",
+    )
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="owned_lessons",
+        verbose_name="Владелец урока",
     )
 
     class Meta:

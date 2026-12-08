@@ -1,27 +1,97 @@
+from django.contrib.auth.models import Group
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from lms.models import Course, Lesson
+from users.models import User
+from users.permissions import MODERATOR_GROUP
 
 
-class CourseAPITests(APITestCase):
-    """Тесты CRUD для курсов."""
+class LMSAPITestCase(APITestCase):
 
     def setUp(self):
-        self.course = Course.objects.create(
-            title="Python",
-            description="Курс по Python",
+        self.user = User.objects.create_user(
+            email="owner@example.com",
+            password="TestPassword123!",
         )
 
-        self.list_url = "/api/courses/"
-        self.detail_url = f"/api/courses/{self.course.pk}/"
+        self.other = User.objects.create_user(
+            email="other@example.com",
+            password="TestPassword123!",
+        )
 
-    def test_create_course(self):
+        self.moderator = User.objects.create_user(
+            email="moderator@example.com",
+            password="TestPassword123!",
+        )
+
+        group = Group.objects.create(name=MODERATOR_GROUP)
+        self.moderator.groups.add(group)
+
+        self.course = Course.objects.create(
+            title="Python Backend",
+            description="Тестовый курс",
+            owner=self.user,
+        )
+
+        self.other_course = Course.objects.create(
+            title="Чужой курс",
+            description="Тестовый курс",
+            owner=self.other,
+        )
+
+        self.lesson = Lesson.objects.create(
+            title="Django REST Framework",
+            description="Тестовый урок",
+            video_url="https://example.com/video",
+            course=self.course,
+            owner=self.user,
+        )
+
+        self.other_lesson = Lesson.objects.create(
+            title="Чужой урок",
+            description="Тестовый урок",
+            video_url="https://example.com/video",
+            course=self.other_course,
+            owner=self.other,
+        )
+
+        self.course_url = "/api/courses/"
+        self.lesson_url = "/api/lessons/"
+
+        self.client.force_authenticate(user=self.user)
+
+    def test_unauthenticated_access(self):
+        self.client.force_authenticate(user=None)
+
+        for url in (self.course_url, self.lesson_url):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_401_UNAUTHORIZED,
+                )
+
+    def test_course_list(self):
+        response = self.client.get(self.course_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], self.course.pk)
+
+    def test_course_retrieve(self):
+        response = self.client.get(f"{self.course_url}{self.course.pk}/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["title"], self.course.title)
+
+    def test_course_create(self):
         response = self.client.post(
-            self.list_url,
+            self.course_url,
             {
-                "title": "Django",
-                "description": "Курс по Django",
+                "title": "Новый курс",
+                "description": "Описание курса",
+                "owner": self.other.pk,
             },
             format="json",
         )
@@ -31,65 +101,42 @@ class CourseAPITests(APITestCase):
             status.HTTP_201_CREATED,
         )
 
-        self.assertEqual(Course.objects.count(), 2)
+        course = Course.objects.get(pk=response.data["id"])
+        self.assertEqual(course.owner, self.user)
 
-    def test_list_courses(self):
-        response = self.client.get(self.list_url)
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
-
-        self.assertEqual(len(response.data), 1)
-
-    def test_retrieve_course(self):
-        response = self.client.get(self.detail_url)
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
-
-        self.assertEqual(response.data["title"], "Python")
-
-    def test_update_course(self):
+    def test_course_update(self):
         response = self.client.put(
-            self.detail_url,
+            f"{self.course_url}{self.course.pk}/",
             {
-                "title": "Advanced Python",
-                "description": "Продвинутый курс",
+                "title": "Обновлённый курс",
+                "description": "Новое описание",
             },
             format="json",
         )
 
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         self.course.refresh_from_db()
+        self.assertEqual(self.course.title, "Обновлённый курс")
 
-        self.assertEqual(self.course.title, "Advanced Python")
-
-    def test_partial_update_course(self):
+    def test_course_partial_update(self):
         response = self.client.patch(
-            self.detail_url,
-            {"title": "Updated Python"},
+            f"{self.course_url}{self.course.pk}/",
+            {
+                "title": "Новое название",
+                "owner": self.other.pk,
+            },
             format="json",
         )
 
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         self.course.refresh_from_db()
+        self.assertEqual(self.course.title, "Новое название")
+        self.assertEqual(self.course.owner, self.user)
 
-        self.assertEqual(self.course.title, "Updated Python")
-
-    def test_delete_course(self):
-        response = self.client.delete(self.detail_url)
+    def test_course_delete(self):
+        response = self.client.delete(f"{self.course_url}{self.course.pk}/")
 
         self.assertEqual(
             response.status_code,
@@ -98,37 +145,66 @@ class CourseAPITests(APITestCase):
 
         self.assertFalse(Course.objects.filter(pk=self.course.pk).exists())
 
+    def test_course_cascade_delete(self):
+        response = self.client.delete(f"{self.course_url}{self.course.pk}/")
 
-class LessonAPITests(APITestCase):
-    """Тесты CRUD для уроков."""
-
-    def setUp(self):
-        self.course = Course.objects.create(
-            title="Python",
-            description="Курс по Python",
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT,
         )
 
-        self.lesson = Lesson.objects.create(
-            title="Первый урок",
-            description="Описание урока",
-            video_url="https://example.com/video",
-            course=self.course,
+        self.assertFalse(Lesson.objects.filter(pk=self.lesson.pk).exists())
+
+    def test_other_course_retrieve(self):
+        response = self.client.get(f"{self.course_url}{self.other_course.pk}/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
         )
 
-        self.list_url = "/api/lessons/"
-        self.create_url = "/api/lessons/create/"
-        self.detail_url = f"/api/lessons/{self.lesson.pk}/"
-        self.update_url = f"/api/lessons/{self.lesson.pk}/update/"
-        self.delete_url = f"/api/lessons/{self.lesson.pk}/delete/"
+    def test_other_course_update(self):
+        response = self.client.patch(
+            f"{self.course_url}{self.other_course.pk}/",
+            {"title": "Попытка изменения"},
+            format="json",
+        )
 
-    def test_create_lesson(self):
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_other_course_delete(self):
+        response = self.client.delete(f"{self.course_url}{self.other_course.pk}/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_lesson_list(self):
+        response = self.client.get(self.lesson_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], self.lesson.pk)
+
+    def test_lesson_retrieve(self):
+        response = self.client.get(f"{self.lesson_url}{self.lesson.pk}/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["title"], self.lesson.title)
+
+    def test_lesson_create(self):
         response = self.client.post(
-            self.create_url,
+            f"{self.lesson_url}create/",
             {
-                "title": "Второй урок",
-                "description": "Описание второго урока",
-                "video_url": "https://example.com/video/2",
+                "title": "Новый урок",
+                "description": "Описание урока",
+                "video_url": "https://example.com/video",
                 "course": self.course.pk,
+                "owner": self.other.pk,
             },
             format="json",
         )
@@ -138,81 +214,15 @@ class LessonAPITests(APITestCase):
             status.HTTP_201_CREATED,
         )
 
-        self.assertEqual(Lesson.objects.count(), 2)
+        lesson = Lesson.objects.get(pk=response.data["id"])
+        self.assertEqual(lesson.owner, self.user)
 
-    def test_list_lessons(self):
-        response = self.client.get(self.list_url)
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
-
-        self.assertEqual(len(response.data), 1)
-
-    def test_retrieve_lesson(self):
-        response = self.client.get(self.detail_url)
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
-
-        self.assertEqual(response.data["title"], "Первый урок")
-
-    def test_update_lesson(self):
-        response = self.client.put(
-            self.update_url,
-            {
-                "title": "Обновлённый урок",
-                "description": "Новое описание",
-                "video_url": "https://example.com/new-video",
-                "course": self.course.pk,
-            },
-            format="json",
-        )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
-
-        self.lesson.refresh_from_db()
-
-        self.assertEqual(self.lesson.title, "Обновлённый урок")
-
-    def test_partial_update_lesson(self):
-        response = self.client.patch(
-            self.update_url,
-            {"title": "Новое название"},
-            format="json",
-        )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
-
-        self.lesson.refresh_from_db()
-
-        self.assertEqual(self.lesson.title, "Новое название")
-
-    def test_delete_lesson(self):
-        response = self.client.delete(self.delete_url)
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_204_NO_CONTENT,
-        )
-
-        self.assertFalse(Lesson.objects.filter(pk=self.lesson.pk).exists())
-
-    def test_lesson_without_course(self):
+    def test_lesson_create_without_course(self):
         response = self.client.post(
-            self.create_url,
+            f"{self.lesson_url}create/",
             {
-                "title": "Урок без курса",
-                "description": "Описание",
+                "title": "Новый урок",
+                "description": "Описание урока",
                 "video_url": "https://example.com/video",
             },
             format="json",
@@ -223,9 +233,193 @@ class LessonAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-    def test_delete_course_with_lessons(self):
-        lesson_id = self.lesson.pk
+    def test_lesson_create_in_other_course(self):
+        response = self.client.post(
+            f"{self.lesson_url}create/",
+            {
+                "title": "Новый урок",
+                "description": "Описание урока",
+                "video_url": "https://example.com/video",
+                "course": self.other_course.pk,
+            },
+            format="json",
+        )
 
-        self.course.delete()
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
 
-        self.assertFalse(Lesson.objects.filter(pk=lesson_id).exists())
+    def test_lesson_update(self):
+        response = self.client.put(
+            f"{self.lesson_url}{self.lesson.pk}/update/",
+            {
+                "title": "Обновлённый урок",
+                "description": "Новое описание",
+                "video_url": "https://example.com/video",
+                "course": self.course.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.lesson.refresh_from_db()
+        self.assertEqual(self.lesson.title, "Обновлённый урок")
+
+    def test_lesson_partial_update(self):
+        response = self.client.patch(
+            f"{self.lesson_url}{self.lesson.pk}/update/",
+            {"title": "Новое название"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_lesson_delete(self):
+        response = self.client.delete(f"{self.lesson_url}{self.lesson.pk}/delete/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+        self.assertFalse(Lesson.objects.filter(pk=self.lesson.pk).exists())
+
+    def test_other_lesson_retrieve(self):
+        response = self.client.get(f"{self.lesson_url}{self.other_lesson.pk}/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_other_lesson_update(self):
+        response = self.client.patch(
+            f"{self.lesson_url}{self.other_lesson.pk}/update/",
+            {"title": "Попытка изменения"},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_other_lesson_delete(self):
+        response = self.client.delete(
+            f"{self.lesson_url}{self.other_lesson.pk}/delete/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_moderator_course_list(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.get(self.course_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+
+    def test_moderator_course_retrieve(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.get(f"{self.course_url}{self.course.pk}/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_moderator_course_update(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.patch(
+            f"{self.course_url}{self.course.pk}/",
+            {"title": "Изменено модератором"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_moderator_course_create_forbidden(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.post(
+            self.course_url,
+            {
+                "title": "Курс модератора",
+                "description": "Описание",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_moderator_course_delete_forbidden(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.delete(f"{self.course_url}{self.course.pk}/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_moderator_lesson_list(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.get(self.lesson_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+
+    def test_moderator_lesson_retrieve(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.get(f"{self.lesson_url}{self.lesson.pk}/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_moderator_lesson_update(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.patch(
+            f"{self.lesson_url}{self.lesson.pk}/update/",
+            {"title": "Изменено модератором"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_moderator_lesson_create_forbidden(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.post(
+            f"{self.lesson_url}create/",
+            {
+                "title": "Урок модератора",
+                "description": "Описание",
+                "video_url": "https://example.com/video",
+                "course": self.course.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_moderator_lesson_delete_forbidden(self):
+        self.client.force_authenticate(user=self.moderator)
+
+        response = self.client.delete(f"{self.lesson_url}{self.lesson.pk}/delete/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )

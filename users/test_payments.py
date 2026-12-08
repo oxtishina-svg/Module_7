@@ -14,12 +14,20 @@ class PaymentAPITestCase(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(
             email="student@example.com",
-            password="testpassword123",
+            password="TestPassword123!",
         )
+
+        self.other = User.objects.create_user(
+            email="other@example.com",
+            password="TestPassword123!",
+        )
+
+        self.client.force_authenticate(user=self.user)
 
         self.course = Course.objects.create(
             title="Python Backend",
             description="Тестовый курс",
+            owner=self.user,
         )
 
         self.lesson = Lesson.objects.create(
@@ -27,6 +35,7 @@ class PaymentAPITestCase(APITestCase):
             description="Тестовый урок",
             video_url="https://example.com/video",
             course=self.course,
+            owner=self.user,
         )
 
         now = timezone.now()
@@ -55,15 +64,20 @@ class PaymentAPITestCase(APITestCase):
             payment_date=now - timedelta(days=1),
         )
 
+        self.other_payment = Payment.objects.create(
+            user=self.other,
+            course=self.course,
+            amount=Decimal("10000.00"),
+            payment_method=Payment.PaymentMethod.TRANSFER,
+            payment_date=now,
+        )
+
         self.url = "/api/users/payments/"
 
     def test_payment_list(self):
         response = self.client.get(self.url)
 
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 3)
 
     def test_filter_by_course(self):
@@ -74,6 +88,7 @@ class PaymentAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+
         self.assertEqual(
             response.data[0]["id"],
             self.course_payment.pk,
@@ -96,6 +111,7 @@ class PaymentAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+
         self.assertEqual(
             response.data[0]["id"],
             self.cash_payment.pk,
@@ -159,6 +175,7 @@ class PaymentAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+
         self.assertEqual(
             response.data[0]["id"],
             self.transfer_payment.pk,
@@ -176,9 +193,7 @@ class PaymentAPITestCase(APITestCase):
         )
 
     def test_user_payment_history(self):
-        response = self.client.get(
-            f"/api/users/{self.user.pk}/",
-        )
+        response = self.client.get(f"/api/users/{self.user.pk}/")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("payments", response.data)
@@ -195,3 +210,48 @@ class PaymentAPITestCase(APITestCase):
             payments[self.cash_payment.pk]["lesson"]["id"],
             self.lesson.pk,
         )
+
+    def test_other_payments_are_hidden(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        payment_ids = {payment["id"] for payment in response.data}
+
+        self.assertNotIn(self.other_payment.pk, payment_ids)
+
+    def test_unauthenticated_payments(self):
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_other_profile_payment_history_hidden(self):
+        response = self.client.get(f"/api/users/{self.other.pk}/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotIn("payments", response.data)
+
+    def test_paid_course_delete_protected(self):
+        response = self.client.delete(f"/api/courses/{self.course.pk}/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        self.assertTrue(Course.objects.filter(pk=self.course.pk).exists())
+
+    def test_paid_lesson_delete_protected(self):
+        response = self.client.delete(f"/api/lessons/{self.lesson.pk}/delete/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        self.assertTrue(Lesson.objects.filter(pk=self.lesson.pk).exists())

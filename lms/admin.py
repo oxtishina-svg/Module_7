@@ -5,16 +5,37 @@ from lms.models import Course, Lesson
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    """Настройки административной панели курсов."""
+    list_display = (
+        "id",
+        "title",
+        "owner",
+    )
 
-    list_display = ("id", "title")
-    search_fields = ("title", "description")
+    list_filter = ("owner",)
+
+    search_fields = (
+        "title",
+        "description",
+        "owner__email",
+    )
 
 
 @admin.register(Lesson)
 class LessonAdmin(admin.ModelAdmin):
-    """Настройки административной панели уроков."""
+    list_display = (
+        "id",
+        "title",
+        "course",
+        "owner",
+    )
 
-    list_display = ("id", "title", "course")
-    list_filter = ("course",)
-    search_fields = ("title", "description")
+    list_filter = (
+        "course",
+        "owner",
+    )
+
+    search_fields = (
+        "title",
+        "description",
+        "owner__email",
+    )
